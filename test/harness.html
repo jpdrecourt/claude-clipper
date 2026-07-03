@@ -1,0 +1,261 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>running tests…</title>
+</head>
+<body>
+<h1>Claude Clipper — core test harness</h1>
+<p>Open this file in a browser (or headless via <code>--dump-dom</code>). The title becomes <code>CLIP-TESTS PASS n/n</code> on success.</p>
+<pre id="results"></pre>
+
+<script src="../extension/vendor/Readability.js"></script>
+<script src="../extension/vendor/turndown.js"></script>
+<script src="../extension/vendor/turndown-plugin-gfm.js"></script>
+<script src="../extension/content/clip-core.js"></script>
+<script>
+'use strict';
+
+const results = [];
+let pass = 0, fail = 0;
+
+function check(name, cond, detail) {
+  if (cond) { pass++; results.push('[PASS] ' + name); }
+  else { fail++; results.push('[FAIL] ' + name + (detail ? ' -- ' + detail : '')); }
+}
+function info(name, value) { results.push('[info] ' + name + ': ' + value); }
+function parse(html) { return new DOMParser().parseFromString(html, 'text/html'); }
+
+const core = ClaudeClipCore;
+const BASE = '<base href="https://example.com/blog/">';
+
+// ---------------------------------------------------------------- samples
+
+const LOREM = 'The quick brown fox jumps over the lazy dog while the orchestra tunes ' +
+  'to a wandering A. Every window in the street holds a different weather, and the ' +
+  'radio keeps time with the kettle. Nobody notices the tide changing until the ' +
+  'moorings creak, and by then the notebooks are already full of salt. ';
+
+const ARTICLE_PAGE = '<html><head>' + BASE +
+  '<title>The Sample Article - Example Blog</title>' +
+  '<meta name="author" content="Jane Doe">' +
+  '<meta property="og:site_name" content="Example Blog">' +
+  '<meta property="article:published_time" content="2026-01-15T10:00:00Z">' +
+  '<meta name="description" content="A sample article used by the harness.">' +
+  '</head><body>' +
+  '<nav><a href="/">Home</a> <a href="/about">About</a></nav>' +
+  '<article>' +
+  '<h1>The Sample Article</h1>' +
+  '<p>FIRST-PARA-MARKER ' + LOREM + LOREM + '</p>' +
+  '<p>SECOND-PARA-MARKER ' + LOREM + LOREM + '</p>' +
+  '<p>A link to <a href="deep/page.html">a relative page</a> sits mid-paragraph. ' + LOREM + '</p>' +
+  '<p><img src="images/pic.png" alt="A picture"> ' + LOREM + '</p>' +
+  '<pre><code class="language-python">def hello():\n    return "world"</code></pre>' +
+  '<table><thead><tr><th>Col A</th><th>Col B</th></tr></thead>' +
+  '<tbody><tr><td>one</td><td>two</td></tr></tbody></table>' +
+  '<p>Some <del>struck</del> text closes the piece. ' + LOREM + '</p>' +
+  '</article>' +
+  '<footer>Copyright Example Blog</footer>' +
+  '</body></html>';
+
+function forumPost(n, marker) {
+  return '<div class="post"><div class="author">user' + n + '</div>' +
+    '<div class="content"><p>' + marker + ' ' + LOREM + '</p></div></div>';
+}
+
+const FORUM_PAGE = '<html><head>' + BASE +
+  '<title>Thread: modular routing questions - Example Forum</title>' +
+  '</head><body>' +
+  '<nav><a href="/">Forum home</a> <a href="/search">Search</a> <a href="/login">Log in</a></nav>' +
+  '<aside><h3>Related threads</h3><ul><li><a href="/t/1">Other thread</a></li>' +
+  '<li><a href="/t/2">Another thread</a></li></ul></aside>' +
+  '<main>' +
+  forumPost(1, 'POST-ONE-MARKER') +
+  forumPost(2, 'POST-TWO-MARKER') +
+  forumPost(3, 'POST-THREE-MARKER') +
+  forumPost(4, 'POST-FOUR-MARKER') +
+  forumPost(5, 'POST-FIVE-MARKER') +
+  forumPost(6, 'POST-SIX-MARKER') +
+  forumPost(7, 'POST-SEVEN-MARKER') +
+  forumPost(8, 'POST-EIGHT-MARKER') +
+  '</main>' +
+  '<footer>Powered by ExampleForum</footer>' +
+  '</body></html>';
+
+const JUNK_PAGE = '<html><head>' + BASE +
+  '<title>Junk stripping test</title>' +
+  '<style>.x { color: red; } /* SHOULD_NOT_APPEAR_CSS */</style>' +
+  '</head><body>' +
+  '<scr' + 'ipt>var SHOULD_NOT_APPEAR_SCRIPT = 1;</scr' + 'ipt>' +
+  '<p>Visible text stays. ' + LOREM + '</p>' +
+  '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-src="cdn/lazy-image.jpg" alt="Lazy">' +
+  '<template><p>SHOULD_NOT_APPEAR_TEMPLATE</p></template>' +
+  '</body></html>';
+
+// ---------------------------------------------------------------- tests
+
+// T1: auto mode on an article-dominant page picks the reader view
+{
+  const doc = parse(ARTICLE_PAGE);
+  const r = core.clip(doc, 'auto', { url: 'https://example.com/blog/post.html' });
+  check('T1 auto/article: ok', r.ok, r.error);
+  if (r.ok) {
+    check('T1 auto/article: reader view chosen', r.mode === 'article (auto)', 'mode=' + r.mode);
+    check('T1 auto/article: body text present', r.fileText.indexOf('FIRST-PARA-MARKER') !== -1);
+    check('T1 auto/article: relative link absolutized',
+      r.fileText.indexOf('https://example.com/blog/deep/page.html') !== -1);
+    check('T1 auto/article: title', r.title.indexOf('Sample Article') !== -1, r.title);
+    check('T1 auto/article: front matter author', r.fileText.indexOf('author: "Jane Doe"') !== -1);
+    check('T1 auto/article: front matter published',
+      r.fileText.indexOf('published: "2026-01-15T10:00:00Z"') !== -1);
+    check('T1 auto/article: front matter source',
+      r.fileText.indexOf('source: "https://example.com/blog/post.html"') !== -1);
+    check('T1 auto/article: front matter opens file', r.fileText.indexOf('---\n') === 0);
+    check('T1 auto/article: clipped timestamp',
+      /clipped: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}"/.test(r.fileText));
+    check('T1 auto/article: filename',
+      r.fileName.indexOf('The-Sample-Article') === 0 && /\.md$/.test(r.fileName), r.fileName);
+  }
+}
+
+// T2: explicit full mode converts tables, fenced code, strikethrough, images
+{
+  const doc = parse(ARTICLE_PAGE);
+  const r = core.clip(doc, 'full', { url: 'https://example.com/blog/post.html' });
+  check('T2 full: ok', r.ok, r.error);
+  if (r.ok) {
+    check('T2 full: mode', r.mode === 'full', 'mode=' + r.mode);
+    check('T2 full: nav links kept', r.fileText.indexOf('About') !== -1);
+    check('T2 full: gfm table', /\|\s*Col A\s*\|/.test(r.fileText));
+    check('T2 full: fenced code with language', r.fileText.indexOf('```python') !== -1);
+    check('T2 full: strikethrough', /~~?struck~~?/.test(r.fileText)); // gfm plugin emits single-tilde
+    check('T2 full: image absolutized',
+      r.fileText.indexOf('https://example.com/blog/images/pic.png') !== -1);
+  }
+}
+
+// T3: the completeness contract — auto mode on a forum keeps every post
+{
+  const doc = parse(FORUM_PAGE);
+  const r = core.clip(doc, 'auto', { url: 'https://example.com/t/42' });
+  check('T3 forum auto: ok', r.ok, r.error);
+  if (r.ok) {
+    info('T3 forum auto mode', r.mode);
+    check('T3 forum auto: first post kept', r.fileText.indexOf('POST-ONE-MARKER') !== -1);
+    check('T3 forum auto: last post kept', r.fileText.indexOf('POST-EIGHT-MARKER') !== -1);
+  }
+}
+
+// T3b: auto mode must not lose a big comments section below a short article
+{
+  let comments = '';
+  for (let i = 1; i <= 12; i++) {
+    comments += '<div class="comment"><b>user' + i + '</b><p>COMMENT-' + i + '-MARKER ' +
+      LOREM + LOREM + '</p></div>';
+  }
+  const page = '<html><head>' + BASE + '<title>Short post, long comments</title></head><body>' +
+    '<article><h1>Short post</h1><p>ARTICLE-MARKER ' + LOREM + '</p></article>' +
+    '<section id="comments"><h2>Comments</h2>' + comments + '</section>' +
+    '</body></html>';
+  const doc = parse(page);
+  const r = core.clip(doc, 'auto', { url: 'https://example.com/blog/short.html' });
+  check('T3b comments: ok', r.ok, r.error);
+  if (r.ok) {
+    check('T3b comments: fell back to full page', r.mode === 'full (auto)', 'mode=' + r.mode);
+    check('T3b comments: article kept', r.fileText.indexOf('ARTICLE-MARKER') !== -1);
+    check('T3b comments: first comment kept', r.fileText.indexOf('COMMENT-1-MARKER') !== -1);
+    check('T3b comments: last comment kept', r.fileText.indexOf('COMMENT-12-MARKER') !== -1);
+  }
+}
+
+// T4: junk stripping and lazy-image hydration in full mode
+{
+  const doc = parse(JUNK_PAGE);
+  const r = core.clip(doc, 'full', { url: 'https://example.com/blog/junk.html' });
+  check('T4 junk: ok', r.ok, r.error);
+  if (r.ok) {
+    check('T4 junk: script stripped', r.fileText.indexOf('SHOULD_NOT_APPEAR_SCRIPT') === -1);
+    check('T4 junk: style stripped', r.fileText.indexOf('SHOULD_NOT_APPEAR_CSS') === -1);
+    check('T4 junk: template stripped', r.fileText.indexOf('SHOULD_NOT_APPEAR_TEMPLATE') === -1);
+    check('T4 junk: lazy image hydrated + absolutized',
+      r.fileText.indexOf('https://example.com/blog/cdn/lazy-image.jpg') !== -1);
+    check('T4 junk: visible text kept', r.fileText.indexOf('Visible text stays.') !== -1);
+  }
+}
+
+// T5: selection mode clips only the selection
+{
+  const doc = parse(ARTICLE_PAGE);
+  const paras = doc.querySelectorAll('article p');
+  const range = doc.createRange();
+  range.selectNodeContents(paras[1]); // SECOND-PARA-MARKER
+  const fakeSelection = { rangeCount: 1, getRangeAt: () => range };
+  const r = core.clip(doc, 'selection', {
+    url: 'https://example.com/blog/post.html',
+    selection: fakeSelection,
+  });
+  check('T5 selection: ok', r.ok, r.error);
+  if (r.ok) {
+    check('T5 selection: mode', r.mode === 'selection', 'mode=' + r.mode);
+    check('T5 selection: selected text present', r.fileText.indexOf('SECOND-PARA-MARKER') !== -1);
+    check('T5 selection: unselected text absent', r.fileText.indexOf('FIRST-PARA-MARKER') === -1);
+  }
+}
+
+// T6: empty selection reports a friendly error
+{
+  const doc = parse(ARTICLE_PAGE);
+  const r = core.clip(doc, 'selection', {
+    url: 'https://example.com/blog/post.html',
+    selection: { rangeCount: 0, getRangeAt: () => null },
+  });
+  check('T6 empty selection: rejected', !r.ok && /select/i.test(r.error), JSON.stringify(r));
+}
+
+// T7: filename sanitizing
+{
+  const s = core.sanitizeFilename;
+  check('T7 filename: forbidden chars', s('Q: "What?" <A/B> | C:\\path') === 'Q-What-A-B-C-path',
+    s('Q: "What?" <A/B> | C:\\path'));
+  check('T7 filename: empty falls back', s('') === 'clip', s(''));
+  check('T7 filename: reserved name', s('CON') === 'clip-CON', s('CON'));
+  check('T7 filename: trailing dots', s('Trailing dots...') === 'Trailing-dots', s('Trailing dots...'));
+  check('T7 filename: length cap', s(LOREM + LOREM).length <= 80);
+  check('T7 filename: keeps hyphens and unicode', s('déjà-vu — encore') === 'déjà-vu-—-encore',
+    s('déjà-vu — encore'));
+  check('T7 filename: .md suffix', core.suggestFilename('Hello') === 'Hello.md');
+}
+
+// T8: base64 UTF-8 roundtrip
+{
+  const original = 'héllo wörld — æøå — 日本語 — ✓';
+  const b64 = core.b64EncodeUtf8(original);
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const decoded = new TextDecoder().decode(bytes);
+  check('T8 base64: utf-8 roundtrip', decoded === original, decoded);
+}
+
+// T9: localISO shape
+{
+  const iso = core.localISO(new Date(2026, 6, 3, 9, 5, 7));
+  check('T9 localISO: format', /^2026-07-03T09:05:07[+-]\d{2}:\d{2}$/.test(iso), iso);
+}
+
+// T10: explicit article mode on a page with no article fails gracefully
+{
+  const doc = parse('<html><head>' + BASE + '<title>Tiny</title></head><body><p>hi</p></body></html>');
+  const r = core.clip(doc, 'article', { url: 'https://example.com/tiny.html' });
+  check('T10 article on tiny page: graceful', typeof r === 'object' && (r.ok === true || typeof r.error === 'string'),
+    JSON.stringify(r));
+  info('T10 result', r.ok ? 'parsed as article' : 'rejected: ' + r.error);
+}
+
+// ---------------------------------------------------------------- report
+
+document.getElementById('results').textContent = results.join('\n');
+document.title = 'CLIP-TESTS ' + (fail === 0 ? 'PASS' : 'FAIL') + ' ' + pass + '/' + (pass + fail);
+</script>
+</body>
+</html>
