@@ -1,7 +1,8 @@
 # Claude Clipper
 
-> **Coded by Fable 5** (Anthropic's Claude Fable 5 model). Released into the
-> public domain under [The Unlicense](LICENSE) — do anything you like with it.
+> This extension was thought up by a human and written by **Fable 5**
+> (Anthropic's Claude Fable 5 model) — no human wrote the code. Released into
+> the public domain under [The Unlicense](LICENSE); do anything you like with it.
 
 A minimal Chrome/Brave extension that replaces the unsupported MarkDownload
 clipper for one specific job: **handing web pages to Claude**.
@@ -165,8 +166,8 @@ bash test/e2e/run.sh
 
 ## Credits & license
 
-Coded by **Fable 5** — Anthropic's Claude Fable 5 model — driven by
-Jean-Philippe Drecourt.
+Thought up and directed by a human (Jean-Philippe Drecourt); written by
+**Fable 5** — Anthropic's Claude Fable 5 model. No human wrote the code.
 
 Released into the **public domain** under [The Unlicense](LICENSE). No
 attribution required, no warranty. Copy it, fork it, sell it, do whatever
