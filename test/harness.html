@@ -252,6 +252,37 @@ const JUNK_PAGE = '<html><head>' + BASE +
   info('T10 result', r.ok ? 'parsed as article' : 'rejected: ' + r.error);
 }
 
+// T11: vBulletin-style layout tables are flattened, not kept as raw HTML
+{
+  const page = '<html><head>' + BASE + '<title>Forum layout tables</title></head><body>' +
+    '<table class="tborder"><tbody>' +
+    '<tr><td class="thead">12-08-2025, 05:14 PM</td><td class="thead">#1761</td></tr>' +
+    '<tr><td class="alt2"><a href="member.php?u=13392">USERNAME-MARKER</a>' +
+    '<div>Human being with feelings</div><div>Join Date: Apr 2009</div></td>' +
+    '<td class="alt1"><div>Quote:' +
+    '<table cellpadding="6"><tbody><tr><td class="alt2">Originally Posted by cfillion ' +
+    'QUOTE-MARKER quoted text inside a nested layout table</td></tr></tbody></table></div>' +
+    '<p>POST-BODY-MARKER the reply text, with a <a href="showthread.php?t=1">thread link</a>. ' +
+    LOREM + '</p></td></tr>' +
+    '</tbody></table>' +
+    '<table><thead><tr><th>Real</th><th>Table</th></tr></thead>' +
+    '<tbody><tr><td>a</td><td>b</td></tr></tbody></table>' +
+    '</body></html>';
+  const doc = parse(page);
+  const r = core.clip(doc, 'full', { url: 'https://forum.example.com/t/1' });
+  check('T11 layout tables: ok', r.ok, r.error);
+  if (r.ok) {
+    check('T11 layout tables: no raw <table', r.fileText.indexOf('<table') === -1);
+    check('T11 layout tables: no raw <td', r.fileText.indexOf('<td') === -1);
+    check('T11 layout tables: username kept', r.fileText.indexOf('USERNAME-MARKER') !== -1);
+    check('T11 layout tables: nested quote kept', r.fileText.indexOf('QUOTE-MARKER') !== -1);
+    check('T11 layout tables: post body kept', r.fileText.indexOf('POST-BODY-MARKER') !== -1);
+    check('T11 layout tables: link absolutized', // resolves against the /t/ directory
+      r.fileText.indexOf('https://forum.example.com/t/showthread.php?t=1') !== -1);
+    check('T11 layout tables: real table still GFM', /\|\s*Real\s*\|/.test(r.fileText));
+  }
+}
+
 // ---------------------------------------------------------------- report
 
 document.getElementById('results').textContent = results.join('\n');

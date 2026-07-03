@@ -143,6 +143,31 @@
   // Conversion
   // ---------------------------------------------------------------------
 
+  // Mirror of the gfm plugin's isHeadingRow/isFirstTbody test: true when the
+  // plugin would convert this table to a GFM pipe table.
+  function isGfmTable(table) {
+    const row = table.rows && table.rows[0];
+    if (!row) return false;
+    const parent = row.parentNode;
+    if (parent.nodeName === 'THEAD') return true;
+    const prev = parent.previousSibling;
+    const isFirstTbody =
+      parent.nodeName === 'TBODY' &&
+      (!prev || (prev.nodeName === 'THEAD' && /^\s*$/i.test(prev.textContent)));
+    if (!(parent.firstChild === row && (parent.nodeName === 'TABLE' || isFirstTbody))) {
+      return false;
+    }
+    for (const n of row.childNodes) {
+      if (n.nodeName !== 'TH') return false;
+    }
+    return true;
+  }
+
+  function inLayoutTable(node) {
+    const table = node.closest && node.closest('table');
+    return !!table && !isGfmTable(table);
+  }
+
   function makeTurndown() {
     const td = new global.TurndownService({
       headingStyle: 'atx',
@@ -153,6 +178,34 @@
     });
     if (global.turndownPluginGfm) td.use(global.turndownPluginGfm.gfm);
     td.remove(['script', 'style', 'noscript']);
+
+    // The gfm plugin keeps tables without a heading row as raw HTML. Old
+    // forum software (vBulletin & co) lays out entire posts with such
+    // tables, turning a clip into 90% HTML soup. These rules are added
+    // after the plugin, so they win, and flatten layout tables into block
+    // content instead. Real data tables (with a heading row) still become
+    // GFM pipe tables.
+    td.addRule('layoutTable', {
+      filter: (node) => node.nodeName === 'TABLE' && !isGfmTable(node),
+      replacement: (content) => '\n\n' + content + '\n\n',
+    });
+    td.addRule('layoutTableChrome', {
+      filter: (node) =>
+        (node.nodeName === 'THEAD' ||
+          node.nodeName === 'TBODY' ||
+          node.nodeName === 'TFOOT' ||
+          node.nodeName === 'TR') &&
+        inLayoutTable(node),
+      replacement: (content) => content,
+    });
+    td.addRule('layoutCell', {
+      filter: (node) =>
+        (node.nodeName === 'TD' || node.nodeName === 'TH') && inLayoutTable(node),
+      replacement: (content) => {
+        const trimmed = content.replace(/^\n+|\n+$/g, '');
+        return trimmed ? trimmed + '\n\n' : '';
+      },
+    });
     return td;
   }
 
@@ -203,7 +256,7 @@
       if (value) fm += key + ': ' + yamlQuote(value) + '\n';
     }
     fm += '---\n';
-    const body = markdown.replace(/\n{4,}/g, '\n\n\n').trim();
+    const body = markdown.replace(/\n{3,}/g, '\n\n').trim();
     return {
       ok: true,
       mode,

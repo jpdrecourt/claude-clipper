@@ -53,7 +53,12 @@ Claude handoff, noise is cheap; silent loss is catastrophic.
 
 Everything is converted with absolute URLs, GFM tables, fenced code blocks
 (with language tags), strikethrough, and lazy-loaded images resolved from
-their `data-src` attributes.
+their `data-src` attributes. Layout tables — the kind vBulletin and other
+old forum software build entire pages from — are flattened into readable
+blocks instead of being kept as raw HTML (Turndown's default for tables
+without a heading row); real data tables still become GFM pipe tables. On a
+real vBulletin thread page this halved the clip size and removed all raw
+HTML.
 
 ## Output format
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Claude Clipper",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Clip the current page as Markdown into Downloads/claude-clips — a handoff channel from human-browsable pages to Claude.",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "scripting", "downloads", "contextMenus"],
