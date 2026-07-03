@@ -85,7 +85,7 @@ mode: "full (auto)"
 
 ## For Claude (any session, any project)
 
-- Clips live in `C:\Users\jpdre\Downloads\claude-clips\` (`~/Downloads/claude-clips/`).
+- Clips live in `~/Downloads/claude-clips/` (on Windows, `%USERPROFILE%\Downloads\claude-clips\`).
 - Newest first: `ls -t ~/Downloads/claude-clips | head`.
 - The front matter `source:` field ties each file back to its URL; `mode:`
   tells you whether you're reading a reader view or a full page (full pages
@@ -130,7 +130,7 @@ Run the tests headless:
 ```bash
 "/c/Program Files/Google/Chrome/Application/chrome.exe" --headless --disable-gpu \
   --user-data-dir="$TEMP/clip-test-profile" --virtual-time-budget=5000 \
-  --dump-dom "file:///C:/Users/jpdre/Documents/Projects/260703-Claude-Clipper/test/harness.html" \
+  --dump-dom "file://$(pwd)/test/harness.html" \
   | grep -E 'CLIP-TESTS|\[FAIL\]'
 ```
 

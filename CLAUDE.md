@@ -18,7 +18,7 @@ the full design.
   ```bash
   "/c/Program Files/Google/Chrome/Application/chrome.exe" --headless --disable-gpu \
     --user-data-dir="$TEMP/clip-test-profile" --virtual-time-budget=5000 \
-    --dump-dom "file:///C:/Users/jpdre/Documents/Projects/260703-Claude-Clipper/test/harness.html" \
+    --dump-dom "file://$(pwd)/test/harness.html" \
     | grep -E 'CLIP-TESTS|\[FAIL\]'
   ```
 
